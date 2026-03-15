@@ -14,7 +14,7 @@
 // GNU Affero General Public License for more details.
 //
 // You should have received a copy of the GNU Affero General Public License
-// along with this program.  If not, see <https://www.gnu.org/licenses/>.
+// along with this program.  See <https://www.gnu.org/licenses/>.
 
 const std = @import("std");
 const lp = @import("lightpanda");
@@ -1045,12 +1045,35 @@ pub fn checkVisibility(self: *Element, page: *Page) bool {
     var current: ?*Element = self;
 
     while (current) |el| {
-        if (el.getStyle(page)) |style| {
-            const display = style.asCSSStyleDeclaration().getPropertyValue("display", page);
-            if (std.mem.eql(u8, display, "none")) {
-                return false;
-            }
+        // 1. Check 'hidden' attribute (native HTML)
+        if (el.is(Element.Html)) |html_el| {
+            if (html_el.getHidden()) return false;
         }
+
+        // 2. Check 'aria-hidden'
+        if (el.getAttributeSafe(comptime lp.String.wrap("aria-hidden"))) |val| {
+            if (std.mem.eql(u8, val, "true")) return false;
+        }
+
+        // 3. Check CSS (inline for now, as we don't have a full computed style engine)
+        if (el.getStyle(page)) |style| {
+            const decl = style.asCSSStyleDeclaration();
+            const display = decl.getPropertyValue("display", page);
+            if (std.mem.eql(u8, display, "none")) return false;
+
+            const visibility = decl.getPropertyValue("visibility", page);
+            if (std.mem.eql(u8, visibility, "hidden")) return false;
+
+            const opacity = decl.getPropertyValue("opacity", page);
+            if (std.mem.eql(u8, opacity, "0")) return false;
+        } else if (el.getAttributeSafe(comptime lp.String.wrap("style"))) |style_attr| {
+            // Basic inline style sniffing if style object doesn't exist
+            // This is a fast-fail heuristic for AI reasoning performance
+            if (std.mem.indexOf(u8, style_attr, "display: none") != null) return false;
+            if (std.mem.indexOf(u8, style_attr, "visibility: hidden") != null) return false;
+            if (std.mem.indexOf(u8, style_attr, "opacity: 0") != null) return false;
+        }
+
         current = el.parentElement();
     }
 

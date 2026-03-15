@@ -91,9 +91,13 @@ fn walk(self: @This(), node: *Node, xpath_buffer: *std.ArrayList(u8), parent_nam
         // We handle options/optgroups natively inside their parents, skip them in the general walk
         if (tag == .datalist or tag == .option or tag == .optgroup) return;
 
-        // Check visibility using the engine's checkVisibility which handles CSS display: none
+        // Check visibility using the engine's checkVisibility
         if (!el.checkVisibility(self.page)) {
             return;
+        }
+
+        if (el.getAttributeSafe(comptime lp.String.wrap("aria-hidden"))) |val| {
+            if (std.mem.eql(u8, val, "true")) return;
         }
 
         if (el.is(Element.Html)) |html_el| {
